@@ -20,6 +20,7 @@
         button { padding: 10px 20px; border: none; background: #0084ff; color: white; border-radius: 20px; font-weight: bold; cursor: pointer; transition: background 0.2s; }
         button:hover { background: #0068cb; }
     </style>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -44,9 +45,14 @@
 </div>
 
 <script>
-    // ⚠️ REPLACE THIS URL WITH YOUR LIVE RENDER BACKEND URL ONCE DEPLOYED
-    const API_URL = 'https://your-backend-url.onrender.com/api/messages';
-    
+    // ==================== CONFIGURATION ====================
+    const SUPABASE_URL = 'https://pdxgakiwxzfptrkwnuzq.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBkeGdha2l3eHpmcHRya3dudXpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2MTUyMDksImV4cCI6MjA5NzE5MTIwOX0.JRpz0J3y4tDHqeGY1kA6SCuYwQ00J0L4Muf5RLHwr1M';
+    // =======================================================
+
+    // Initialize the Supabase Client
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
     let currentUsername = localStorage.getItem('chat_username');
 
     const setupScreen = document.getElementById('setup-screen');
@@ -56,7 +62,6 @@
     const messageInput = document.getElementById('message-input');
     const chatGreeting = document.getElementById('chat-greeting');
 
-    // Run immediately on page load
     if (currentUsername) {
         showChatRoom();
     }
@@ -76,17 +81,21 @@
         chatGreeting.innerText = `Chatting as: ${currentUsername}`;
         
         fetchMessages();
-        // Automatically check for new messages every 2 seconds (2000 milliseconds)
+        // Check database for updates every 2 seconds
         setInterval(fetchMessages, 2000);
     }
 
     async function fetchMessages() {
         try {
-            const response = await fetch(API_URL);
-            if (!response.ok) throw new Error('Network error');
-            const messages = await response.json();
-            
-            // Check if the user is already looking at the bottom of the chat
+            // Get the last 100 messages sorted by creation time
+            let { data: messages, error } = await supabase
+                .from('messages')
+                .select('*')
+                .order('created_at', { ascending: true })
+                .limit(100);
+
+            if (error) throw error;
+
             const isAtBottom = chatBox.scrollTop + chatBox.clientHeight >= chatBox.scrollHeight - 30;
 
             chatBox.innerHTML = '';
@@ -98,7 +107,6 @@
                 chatBox.appendChild(msgDiv);
             });
 
-            // Auto-scroll to the newest message if they were already at the bottom
             if (isAtBottom) {
                 chatBox.scrollTop = chatBox.scrollHeight;
             }
@@ -111,21 +119,21 @@
         const text = messageInput.value.trim();
         if (!text) return;
 
-        messageInput.value = ''; // Clean input bar instantly for a smooth experience
+        messageInput.value = ''; 
 
         try {
-            await fetch(API_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username: currentUsername, text: text })
-            });
-            fetchMessages(); // Immediately update view after sending
+            // Insert the message straight into the table database row
+            const { error } = await supabase
+                .from('messages')
+                .insert([{ username: currentUsername, text: text }]);
+
+            if (error) throw error;
+            fetchMessages(); 
         } catch (err) {
             console.error('Error sending message:', err);
         }
     }
 
-    // Safety function to stop users from injecting malicious HTML/Script code into the chat
     function escapeHTML(str) {
         return str.replace(/[&<>'"]/g, 
             tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
